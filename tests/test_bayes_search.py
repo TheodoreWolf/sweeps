@@ -774,14 +774,13 @@ def test_bayes_search_supports_categorical_w_probabilities():
     def loss(run: SweepRun) -> floating:
         return opt_loss[run.config["opt"]["value"]] + run.config["lr"]["value"]
 
-    # This used to raise an IndexError for every suggestion, even with no runs.
     runs = simulate_bayes_search(loss, config, num_iterations=8)
 
     assert all(run.config["opt"]["value"] in opt_loss for run in runs)
     params, sample_X, _, _, _ = bayes._construct_gp_data(
         runs, bayes.bayes_baseline_validate_and_fill(config)
     )
-    # Verify runs are encoded at the right edge of their value's bucket.
+    # Verify runs are encoded at their value's cumulative probability.
     edges = {"adam": 0.6, "sgd": 0.9, "rmsprop": 1.0}
     np.testing.assert_allclose(
         sample_X[:, params.param_names_to_index["opt"]],

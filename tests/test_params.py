@@ -244,11 +244,9 @@ def test_categorical_w_probabilities_round_trips_through_cdf_and_ppf(probabiliti
     param = HyperParameter("p", {"values": values, "probabilities": probabilities})
     edges = param.cdf(np.array([param.value_to_idx(v) for v in values], dtype=float))
 
-    # Each value is encoded at the right edge of its bucket, inside [0, 1], and
-    # decodes back to itself (it used to decode to the next value).
+    # Each value is encoded within [0, 1] and decodes back to itself.
     assert np.all(edges <= 1.0)
     assert [param.ppf(x) for x in edges] == values
     assert param.ppf(edges) == values
-    # Points inside a bucket decode to that bucket's value (the vectorised
-    # ppf used to return the first value for everything).
+    # Points inside a value's bucket also decode to that value.
     assert param.ppf(edges - np.asarray(probabilities) / 2) == values

@@ -143,8 +143,7 @@ class HyperParameter:
             # NOTE: Indices expected for categorical parameters, not values.
             return stats.randint.cdf(x, 0, len(self.config["values"]))
         elif self.type == HyperParameter.CATEGORICAL_PROB:
-            # NOTE: Indices expected, not values, as for CATEGORICAL. Clipped so that
-            # rounding can't push the last value's edge past 1.
+            # NOTE: Indices expected, not values. Capped at 1 to absorb rounding.
             cdf = np.minimum(np.cumsum(self.config["probabilities"]), 1.0)
             return cdf[np.asarray(x, dtype=int)]
         elif self.type == HyperParameter.INT_UNIFORM:
@@ -225,9 +224,8 @@ class HyperParameter:
                 return retval[0]
             return retval
         elif self.type == HyperParameter.CATEGORICAL_PROB:
-            # Samples by specified categorical distribution if specified. A value is
-            # encoded at the right edge of its bucket (see cdf), so x picks the first
-            # value whose cumulative probability is >= x; that edge maps to itself.
+            # Samples by specified categorical distribution if specified: the first
+            # value whose cumulative probability is >= x, so cdf(i) maps back to i.
             cdf = np.minimum(np.cumsum(self.config["probabilities"]), 1.0)
             idx = np.minimum(np.searchsorted(cdf, x), len(cdf) - 1)
             if np.isscalar(x):
