@@ -757,6 +757,38 @@ def test_bayes_categorical_list_values_normalize_and_round_trip():
     assert v1_param.ppf(np.array([0.1, 0.4, 0.7, 0.9])) == values
 
 
+def test_bayes_search_supports_categorical_w_probabilities():
+    config = {
+        "method": "bayes",
+        "metric": {"name": "loss", "goal": "minimize"},
+        "parameters": {
+            "opt": {
+                "values": ["adam", "sgd", "rmsprop"],
+                "probabilities": [0.6, 0.3, 0.1],
+            },
+            "lr": {"min": 0.0, "max": 1.0},
+        },
+    }
+    opt_loss = {"adam": 0.0, "sgd": 0.5, "rmsprop": 1.0}
+
+    def loss(run: SweepRun) -> floating:
+        return opt_loss[run.config["opt"]["value"]] + run.config["lr"]["value"]
+
+    # This used to raise an IndexError for every suggestion, even with no runs.
+    runs = simulate_bayes_search(loss, config, num_iterations=8)
+
+    assert all(run.config["opt"]["value"] in opt_loss for run in runs)
+    params, sample_X, _, _, _ = bayes._construct_gp_data(
+        runs, bayes.bayes_baseline_validate_and_fill(config)
+    )
+    # Verify runs are encoded at the right edge of their value's bucket.
+    edges = {"adam": 0.6, "sgd": 0.9, "rmsprop": 1.0}
+    np.testing.assert_allclose(
+        sample_X[:, params.param_names_to_index["opt"]],
+        [edges[run.config["opt"]["value"]] for run in runs],
+    )
+
+
 def test_bayes_can_handle_preemptible_or_preempting_runs():
 
     v2_min = 1

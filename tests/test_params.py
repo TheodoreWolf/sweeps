@@ -236,3 +236,19 @@ def test_param_dict_default_values():
     }
     hps = HyperParameterSet.from_config(sweep_config["parameters"])
     assert hps[0].config == {"min": 0, "max": 1, "distribution": "int_uniform"}
+
+
+@pytest.mark.parametrize("probabilities", [[0.6, 0.3, 0.1], [0.05] * 20])
+def test_categorical_w_probabilities_round_trips_through_cdf_and_ppf(probabilities):
+    values = [f"v{i}" for i in range(len(probabilities))]
+    param = HyperParameter("p", {"values": values, "probabilities": probabilities})
+    edges = param.cdf(np.array([param.value_to_idx(v) for v in values], dtype=float))
+
+    # Each value is encoded at the right edge of its bucket, inside [0, 1], and
+    # decodes back to itself (it used to decode to the next value).
+    assert np.all(edges <= 1.0)
+    assert [param.ppf(x) for x in edges] == values
+    assert param.ppf(edges) == values
+    # Points inside a bucket decode to that bucket's value (the vectorised
+    # ppf used to return the first value for everything).
+    assert param.ppf(edges - np.asarray(probabilities) / 2) == values

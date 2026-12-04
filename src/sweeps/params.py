@@ -109,7 +109,10 @@ class HyperParameter:
             The index of the value.
         """
 
-        if self.type != HyperParameter.CATEGORICAL:
+        if self.type not in (
+            HyperParameter.CATEGORICAL,
+            HyperParameter.CATEGORICAL_PROB,
+        ):
             raise ValueError("Can only call value_to_idx on categorical variable")
 
         for ii, test_value in enumerate(self.config["values"]):
@@ -140,7 +143,10 @@ class HyperParameter:
             # NOTE: Indices expected for categorical parameters, not values.
             return stats.randint.cdf(x, 0, len(self.config["values"]))
         elif self.type == HyperParameter.CATEGORICAL_PROB:
-            return np.cumsum(self.config["probabilities"])[x]
+            # NOTE: Indices expected, not values, as for CATEGORICAL. Clipped so that
+            # rounding can't push the last value's edge past 1.
+            cdf = np.minimum(np.cumsum(self.config["probabilities"]), 1.0)
+            return cdf[np.asarray(x, dtype=int)]
         elif self.type == HyperParameter.INT_UNIFORM:
             return stats.randint.cdf(x, self.config["min"], self.config["max"] + 1)
         elif (
@@ -219,14 +225,14 @@ class HyperParameter:
                 return retval[0]
             return retval
         elif self.type == HyperParameter.CATEGORICAL_PROB:
-            # Samples by specified categorical distribution if specified
-            cdf = np.cumsum(self.config["probabilities"])
+            # Samples by specified categorical distribution if specified. A value is
+            # encoded at the right edge of its bucket (see cdf), so x picks the first
+            # value whose cumulative probability is >= x; that edge maps to itself.
+            cdf = np.minimum(np.cumsum(self.config["probabilities"]), 1.0)
+            idx = np.minimum(np.searchsorted(cdf, x), len(cdf) - 1)
             if np.isscalar(x):
-                return self.config["values"][np.argmin(x >= cdf, axis=-1)]
-            else:
-                return [
-                    self.config["values"][i] for i in [np.argmin(cdf >= p) for p in x]
-                ]
+                return self.config["values"][idx]
+            return [self.config["values"][i] for i in idx]
         elif self.type == HyperParameter.INT_UNIFORM:
             return (
                 stats.randint.ppf(x, self.config["min"], self.config["max"] + 1)
@@ -466,7 +472,10 @@ class HyperParameterSet(list):
                 if not _val:
                     continue
 
-                if _param.type == HyperParameter.CATEGORICAL:
+                if _param.type in (
+                    HyperParameter.CATEGORICAL,
+                    HyperParameter.CATEGORICAL_PROB,
+                ):
                     row[i] = _param.value_to_idx(_val)
                 else:
                     row[i] = _val
